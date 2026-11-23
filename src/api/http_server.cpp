@@ -819,6 +819,10 @@ struct gr4cp::api::HttpServer::Impl {
         stopping_.store(false);
 
         while (!stopping_.load()) {
+            if (stop_requested && stop_requested()) {
+                stop();
+                break;
+            }
             join_finished_connection_threads();
 
             beast::error_code error;
@@ -917,6 +921,8 @@ struct gr4cp::api::HttpServer::Impl {
     };
     InternalServer internal_server;
     int internal_port_{0};
+
+    std::function<bool()> stop_requested;
 
     std::size_t connection_worker_count() {
         std::lock_guard cleanup_lock(cleanup_mutex_);
@@ -1224,6 +1230,10 @@ bool gr4cp::api::HttpServer::listen(const std::string& host, const int port) {
 
 std::size_t gr4cp::api::HttpServer::connection_worker_count() const {
     return impl_->connection_worker_count();
+}
+
+void gr4cp::api::HttpServer::stop_when(std::function<bool()> requested) {
+    impl_->stop_requested = std::move(requested);
 }
 
 void gr4cp::api::HttpServer::stop() {

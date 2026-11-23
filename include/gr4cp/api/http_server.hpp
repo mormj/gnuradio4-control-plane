@@ -6,6 +6,7 @@
 #include "gr4cp/app/session_service.hpp"
 #include "gr4cp/app/session_stream_service.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -35,6 +36,8 @@ public:
     bool listen_after_bind();
     bool listen(const std::string& host, int port);
     void stop();
+    // Set before listening. Evaluated on the listener thread.
+    void stop_when(std::function<bool()> requested);
 
 private:
     friend struct HttpServerTestAccess;

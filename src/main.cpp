@@ -10,6 +10,7 @@
 #include "gr4cp/runtime/plugin_loader.hpp"
 #include "gr4cp/storage/in_memory_session_repository.hpp"
 
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -24,6 +25,10 @@
 #include <httplib.h>
 
 namespace {
+
+volatile std::sig_atomic_t shutdown_requested = 0;
+
+void request_shutdown(int) noexcept { shutdown_requested = 1; }
 
 void configure_managed_stdio() {
     const char* stream_stdio = std::getenv("GR4CP_STREAM_STDIO");
@@ -139,6 +144,16 @@ int main(int argc, char** argv) {
                                       block_catalog_service,
                                       scheduler_catalog_service,
                                       block_settings_service);
+
+        // Let the HTTP listener unwind on its normal thread so runtime and
+        // plugin shutdown fences run before the process exits.
+        struct sigaction action{};
+        action.sa_handler = request_shutdown;
+        sigemptyset(&action.sa_mask);
+        if (sigaction(SIGTERM, &action, nullptr) != 0 || sigaction(SIGINT, &action, nullptr) != 0) {
+            throw std::runtime_error("unable to install shutdown handlers");
+        }
+        server.stop_when([] { return shutdown_requested != 0; });
 
         const char* port_env = std::getenv("GR4CP_PORT");
         const int requested_port = port_env != nullptr ? std::stoi(port_env) : 8080;
